@@ -44,6 +44,12 @@
       "sendUserAgent": {
         "type": "boolean",
         "default": true
+      },
+      "transportPolicy": {
+        "type": "string",
+        "enum": ["auto", "responses", "messages", "completions"],
+        "default": "auto",
+        "description": "Use upstream native_endpoints, or force all text models to Responses, Anthropic Messages, or Completions"
       }
     }
   },

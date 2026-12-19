@@ -138,6 +138,7 @@ export function createMagpieProvider({
     timeoutMs: settings.timeoutMs ?? 10000,
     includePrices: settings.includePrices ?? true,
     sendUserAgent: settings.sendUserAgent ?? true,
+    transportPolicy: settings.transportPolicy ?? "auto",
     warn: (message) => logger.warn(message),
   });
   const bindings = new Map();
@@ -196,6 +197,10 @@ export function createMagpieProvider({
       }
     }
 
+    if (process.env.OPENCLAW_MAGPIE_DEBUG === "1") {
+      const kind = typeof apiKey === "string" ? (apiKey.startsWith("sk-") ? "sk" : apiKey) : typeof apiKey;
+      console.log(`[magpie/auth-debug] resolved key kind=${kind} length=${apiKey?.length ?? "none"}`);
+    }
     ctx.signal?.throwIfAborted();
     if (!apiKey) {
       bindings.delete(scope(ctx, baseUrl));

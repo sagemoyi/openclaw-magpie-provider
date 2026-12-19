@@ -149,6 +149,17 @@ test("provider settings can opt out of the OpenClaw User-Agent", async () => {
   assert.equal(headers["X-Magpie-Prices"], "1");
 });
 
+test("provider settings force every dynamic text model to Responses", async () => {
+  const config = {
+    models: { providers: { magpie: { baseUrl: "http://127.0.0.1:3425/v1", models: [] } } },
+    plugins: { entries: { magpie: { enabled: true, config: { transportPolicy: "responses" } } } },
+  };
+  const fixture = fakeProvider({ rows: [clineRow(), codexRow()], config });
+  const snapshot = await fixture.provider.discover({ config });
+  assert.deepEqual(snapshot.models.map((model) => model.api), ["openai-responses", "openai-responses"]);
+  assert.equal(fixture.provider.provider.resolveDynamicModel({ config, modelId: "cline/cline-pass/deepseek-v4-pro" }).api, "openai-responses");
+});
+
 test("request-time discovery rejects removed models and patches the final payload", async () => {
   let now = 1000;
   const fixture = fakeProvider({ now: () => now });
