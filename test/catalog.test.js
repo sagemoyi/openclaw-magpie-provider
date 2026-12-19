@@ -9,6 +9,7 @@ import {
   readCatalogRows,
   readOpenRouterPrice,
   readPrice,
+  resolveTransportPolicy,
 } from "../src/catalog.js";
 import {
   clineRow,
@@ -88,6 +89,16 @@ test("chat-native cline rows keep completions and text-only input", () => {
   assert.equal(model.maxTokens, 384000);
   assert.equal(model.params.magpie.defaultEffort, "high");
   assert.equal(model.params.magpie.priced, true);
+});
+
+test("a global transport policy forces every text model to the selected interface", () => {
+  for (const [policy, api] of [["responses", "openai-responses"], ["messages", "anthropic-messages"], ["completions", "openai-completions"]]) {
+    assert.equal(projectModel(clineRow(), { transportPolicy: policy }).api, api);
+    assert.equal(projectModel(codexRow(), { transportPolicy: policy }).api, api);
+  }
+  assert.equal(projectModel(clineRow(), { transportPolicy: "auto" }).api, "openai-completions");
+  assert.equal(projectModel(codexRow(), { transportPolicy: "auto" }).api, "openai-responses");
+  assert.throws(() => resolveTransportPolicy("invalid"), /transportPolicy/);
 });
 
 test("a thinking model with no advertised levels stays reasoning-capable without inventing controls", () => {

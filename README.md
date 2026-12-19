@@ -72,6 +72,8 @@ Keep `models: []` so the plugin owns discovery:
 
 `models.providers.magpie.api` may be omitted. The plugin selects a transport per model; keeping `openai-completions` still preserves per-model Responses routing (verified on the real host), but omitting it avoids ambiguity.
 
+By default, `native_endpoints` selects the transport and a model without it falls back to Completions. Set `plugins.entries.magpie.config.transportPolicy` to force every discovered text model to `"responses"`, `"messages"`, or `"completions"`; `"auto"` preserves the default behavior. An explicit `api` on an individual model in `models.providers.magpie.models` remains the final override. Force a transport only after confirming that Magpie supports it for the selected models; it is not an automatic per-request fallback.
+
 Restart the Gateway once to load the plugin. Later catalog changes refresh automatically.
 
 ## Use
@@ -124,6 +126,7 @@ Configure under `plugins.entries.magpie.config`:
 | `timeoutMs` | 10000 | 100–60000 | Per-request discovery timeout |
 | `includePrices` | true | Boolean | Send `X-Magpie-Prices: 1` |
 | `sendUserAgent` | true | Boolean | Send `User-Agent: openclaw` on discovery requests |
+| `transportPolicy` | `"auto"` | `"auto"`, `"responses"`, `"messages"`, `"completions"` | Force all text models to one transport, or use `native_endpoints` |
 
 - 401/403 invalidates the cache immediately; no stale fallback.
 - Network/5xx/invalid responses may use a bounded stale snapshot without extending its lifetime.

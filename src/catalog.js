@@ -2,6 +2,22 @@ import { createHash } from "node:crypto";
 
 export const PROVIDER = "magpie";
 
+export const TRANSPORT_POLICIES = ["auto", "responses", "messages", "completions"];
+
+export const TRANSPORT_APIS = {
+  responses: "openai-responses",
+  messages: "anthropic-messages",
+  completions: "openai-completions",
+};
+
+export function resolveTransportPolicy(value) {
+  if (value === undefined) return "auto";
+  if (!TRANSPORT_POLICIES.includes(value)) {
+    throw new Error(`Magpie transportPolicy must be one of ${TRANSPORT_POLICIES.join(", ")}`);
+  }
+  return value;
+}
+
 /** Client identity sent to Magpie so it can recognize OpenClaw traffic. */
 export const OPENCLAW_USER_AGENT = "openclaw";
 
@@ -207,7 +223,7 @@ function defaultEffortOf(efforts) {
  * Project one Magpie `/v1/models` row onto an OpenClaw catalog model.
  * Returns null for non-chat rows such as image or video generators.
  */
-export function projectModel(row, { includePrices = true } = {}) {
+export function projectModel(row, { includePrices = true, transportPolicy = "auto" } = {}) {
   if (!record(row)) throw new Error("Magpie returned a non-object model row");
   if (typeof row.kind === "string" && row.kind !== "model") return null;
   if (typeof row.type === "string" && row.type !== "model") return null;
@@ -247,6 +263,8 @@ export function projectModel(row, { includePrices = true } = {}) {
   let api = "openai-completions";
   if (nativeEndpoints.includes("/v1/responses")) api = "openai-responses";
   else if (nativeEndpoints.includes("/v1/messages")) api = "anthropic-messages";
+  const policy = resolveTransportPolicy(transportPolicy);
+  if (policy !== "auto") api = TRANSPORT_APIS[policy];
 
   // Magpie exposes native per-million rates to other Magpies as magpie_price,
   // and OpenRouter-style per-token rates to every caller allowed to see prices.
@@ -339,9 +357,10 @@ function waitForCatalog(pending, signal) {
  * for `ttlMs`; a bounded stale window covers transient failures only.
  */
 export class CatalogClient {
-  constructor({ fetchRows, now = Date.now, ttlMs = 60000, staleMs = 300000, timeoutMs = 10000, includePrices = true, sendUserAgent = true, warn = () => {} }) {
+  constructor({ fetchRows, now = Date.now, ttlMs = 60000, staleMs = 300000, timeoutMs = 10000, includePrices = true, sendUserAgent = true, transportPolicy = "auto", warn = () => {} }) {
     if (typeof fetchRows !== "function") throw new Error("CatalogClient requires a fetchRows function");
-    Object.assign(this, { fetchRows, now, ttlMs, staleMs, timeoutMs, includePrices, sendUserAgent, warn });
+    Object.assign(this, { fetchRows, now, ttlMs, staleMs, timeoutMs, includePrices, sendUserAgent, transportPolicy, warn });
+    this.transportPolicy = resolveTransportPolicy(this.transportPolicy);
     this.entries = new Map();
   }
 
@@ -402,7 +421,7 @@ export class CatalogClient {
               sendUserAgent: this.sendUserAgent,
             }),
         });
-        const models = projectCatalog(rows, { includePrices: this.includePrices });
+        const models = projectCatalog(rows, { includePrices: this.includePrices, transportPolicy: this.transportPolicy });
         const fetchedAt = this.now();
         entry.at = fetchedAt;
         entry.retryAt = 0;

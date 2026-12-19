@@ -138,6 +138,7 @@ export function createMagpieProvider({
     timeoutMs: settings.timeoutMs ?? 10000,
     includePrices: settings.includePrices ?? true,
     sendUserAgent: settings.sendUserAgent ?? true,
+    transportPolicy: settings.transportPolicy ?? "auto",
     warn: (message) => logger.warn(message),
   });
   const bindings = new Map();

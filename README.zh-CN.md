@@ -74,6 +74,8 @@ openclaw plugins install clawhub:@sagemoyi/openclaw-magpie-provider
 
 `models.providers.magpie.api` 可以省略；插件会按每个模型的 `native_endpoints` 选择协议。保留 `openai-completions` 也不影响逐模型的 Responses 路由（已用真实宿主验证），但省略更不容易产生歧义。
 
+默认按 `native_endpoints` 选择协议；没有声明的模型回退到 Completions。可在 `plugins.entries.magpie.config.transportPolicy` 设置 `"responses"`、`"messages"` 或 `"completions"`，统一强制所有动态文本模型的接口；`"auto"` 保持默认行为。`models.providers.magpie.models` 中单模型的显式 `api` 仍然拥有最高优先级。强制前请确认 Magpie 对这些模型确实支持该协议；这不是自动请求失败回退。
+
 `apiKey` 建议使用环境变量或 SecretRef，不要把真实 key 提交到仓库。
 
 安装后重启一次 Gateway 让插件加载；之后模型变化由插件后台刷新，不需要重启。
@@ -134,6 +136,7 @@ openclaw models auth login --provider magpie --method api-key
 | `timeoutMs` | 10000 | 100–60000 | 单次目录请求超时 |
 | `includePrices` | true | Boolean | 是否发送 `X-Magpie-Prices: 1` |
 | `sendUserAgent` | true | Boolean | 目录请求是否发送 `User-Agent: openclaw` |
+| `transportPolicy` | `"auto"` | `"auto"`、`"responses"`、`"messages"`、`"completions"` | 统一文本模型接口，或按 `native_endpoints` 选择 |
 
 行为：
 
