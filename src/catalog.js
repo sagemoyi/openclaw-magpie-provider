@@ -96,8 +96,10 @@ function readInputModalities(row) {
   for (const item of declared) {
     const value = stringOf(item)?.toLowerCase();
     if (!value) continue;
-    if (value === "text" || value === "image") add(value);
-    else if (value === "pdf" || value === "document" || value === "file") add("document");
+    // The persisted provider catalog schema accepts text/image/audio. PDFs
+    // are transported as images; video is catalog metadata, not an input row.
+    if (value === "text" || value === "image" || value === "audio") add(value);
+    else if (value === "pdf" || value === "document" || value === "file") add("image");
     else dropped.push(value);
   }
   if (!input.includes("text")) input.unshift("text");
@@ -107,6 +109,45 @@ function readInputModalities(row) {
 function readRate(source, fallback, sourceKey, targetKey) {
   const value = finiteNonNegative(source?.[sourceKey]);
   return value ?? fallback[targetKey] ?? 0;
+}
+
+function perMillion(raw) {
+  if (typeof raw !== "number" && (typeof raw !== "string" || !raw.trim())) return undefined;
+  if (finiteNonNegative(Number(raw)) === undefined) return undefined;
+  // Match Magpie's decimal point shift: 0.0000002 must become exactly 0.2,
+  // not the binary floating-point product 0.19999999999999998.
+  const match = /^(0|[1-9]\d*)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(String(raw).trim());
+  if (!match) return undefined;
+  const [, whole, fraction = "", exponent = "0"] = match;
+  const allDigits = `${whole}${fraction}`;
+  const leadingZeroes = allDigits.match(/^0*/)?.[0].length ?? 0;
+  const digits = allDigits.replace(/^0+/, "") || "0";
+  // Move the point six places right, then remove leading zeroes without
+  // changing the position of the remaining significant digits.
+  const point = whole.length + Number(exponent) + 6 - leadingZeroes;
+  const sign = point <= 0
+    ? `0.${"0".repeat(-point)}${digits}`
+    : point >= digits.length
+      ? digits.padEnd(point, "0")
+      : `${digits.slice(0, point)}.${digits.slice(point)}`;
+  return Number(sign);
+}
+
+export function readOpenRouterPrice(value) {
+  if (!record(value)) return undefined;
+  const perToken = (key) => perMillion(value[key]);
+  const input = perToken("prompt");
+  const output = perToken("completion");
+  if (input === undefined || output === undefined) return undefined;
+  return {
+    cost: {
+      input,
+      output,
+      cacheRead: perToken("input_cache_read") ?? 0,
+      cacheWrite: perToken("input_cache_write") ?? 0,
+    },
+    tieredPricing: undefined,
+  };
 }
 
 export function readPrice(value) {
@@ -207,7 +248,9 @@ export function projectModel(row, { includePrices = true } = {}) {
   if (nativeEndpoints.includes("/v1/responses")) api = "openai-responses";
   else if (nativeEndpoints.includes("/v1/messages")) api = "anthropic-messages";
 
-  const price = includePrices ? readPrice(row.magpie_price) : undefined;
+  // Magpie exposes native per-million rates to other Magpies as magpie_price,
+  // and OpenRouter-style per-token rates to every caller allowed to see prices.
+  const price = includePrices ? readPrice(row.magpie_price) ?? readOpenRouterPrice(row.pricing) : undefined;
   if (includePrices && !price) warnings.push("Magpie did not publish pricing; cost is unknown");
 
   const serviceTiers = readServiceTiers(row.service_tiers);
