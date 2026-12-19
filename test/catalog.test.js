@@ -7,6 +7,7 @@ import {
   projectCatalog,
   projectModel,
   readCatalogRows,
+  readOpenRouterPrice,
   readPrice,
 } from "../src/catalog.js";
 import {
@@ -94,8 +95,8 @@ test("a thinking model with no advertised levels stays reasoning-capable without
   assert.equal(model.reasoning, true);
   assert.deepEqual(model.compat.supportedReasoningEfforts, []);
   assert.equal(model.compat.supportsReasoningEffort, false);
-  assert.deepEqual(model.input, ["text", "image"]);
-  assert.ok(model.params.magpie.warnings.some((warning) => warning.includes("audio, video")));
+  assert.deepEqual(model.input, ["text", "image", "audio"]);
+  assert.ok(model.params.magpie.warnings.some((warning) => warning.includes("video")));
 });
 
 test("unpriced models use unknown-zero cost rather than claiming a free price", () => {
@@ -103,6 +104,53 @@ test("unpriced models use unknown-zero cost rather than claiming a free price", 
   assert.deepEqual(model.cost, { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
   assert.equal(model.params.magpie.priced, false);
   assert.ok(model.params.magpie.warnings.some((warning) => warning.includes("pricing")));
+});
+
+test("OpenRouter-style per-token prices fall back when magpie_price is unavailable", () => {
+  const model = projectModel(unpricedRow({
+    pricing: {
+      prompt: "0.000002",
+      completion: "0.00001",
+      input_cache_read: "0.0000002",
+      input_cache_write: "0.000002",
+    },
+  }));
+  assert.deepEqual(model.cost, { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2 });
+  assert.equal(model.params.magpie.priced, true);
+  assert.equal(model.params.magpie.warnings.some((warning) => warning.includes("pricing")), false);
+});
+
+test("native magpie_price takes precedence over the OpenRouter-style base price", () => {
+  const model = projectModel(codexRow({
+    pricing: { prompt: "0.000001", completion: "0.000002" },
+  }));
+  assert.equal(model.cost.input, 2);
+  assert.equal(model.cost.output, 10);
+  assert.deepEqual(model.cost.tieredPricing.map((tier) => tier.range), [[0, 272000], [272000]]);
+});
+
+test("OpenRouter-style prices accept numeric zero, missing cache rates and reject invalid base rates", () => {
+  assert.deepEqual(readOpenRouterPrice({ prompt: 0, completion: "0" }), {
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    tieredPricing: undefined,
+  });
+  for (const pricing of [
+    {},
+    { prompt: "0.000001" },
+    { completion: "0.000001" },
+    { prompt: "not-a-number", completion: "0.000001" },
+    { prompt: "-1", completion: "0.000001" },
+    { prompt: Infinity, completion: "0.000001" },
+    { prompt: "", completion: "0.000001" },
+  ]) {
+    assert.equal(readOpenRouterPrice(pricing), undefined);
+  }
+  for (const pricing of [null, [], "free", 0]) assert.equal(readOpenRouterPrice(pricing), undefined);
+});
+
+test("PDF and document inputs map to the persisted catalog image modality", () => {
+  const model = projectModel(unpricedRow({ modalities: { input: ["text", "pdf", "document", "audio"] } }));
+  assert.deepEqual(model.input, ["text", "image", "audio"]);
 });
 
 test("non-reasoning rows discard advertised levels", () => {
